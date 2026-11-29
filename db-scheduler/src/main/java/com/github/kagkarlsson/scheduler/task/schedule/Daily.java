@@ -79,6 +79,11 @@ public class Daily implements Schedule, Serializable {
   }
 
   @Override
+  public String describe() {
+    return "daily " + times.stream().map(LocalTime::toString).collect(Collectors.joining(", "));
+  }
+
+  @Override
   public final boolean equals(Object o) {
     if (this == o) return true;
     if (!(o instanceof Daily)) return false;

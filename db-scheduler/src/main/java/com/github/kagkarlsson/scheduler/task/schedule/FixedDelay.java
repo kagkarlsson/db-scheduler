@@ -81,6 +81,34 @@ public class FixedDelay implements Schedule, Serializable {
   }
 
   @Override
+  public String describe() {
+    return "every " + compact(duration);
+  }
+
+  private static String compact(Duration duration) {
+    if (duration.isNegative()) {
+      return duration.toString();
+    }
+    if (duration.isZero()) {
+      return "0s";
+    }
+    var sb = new StringBuilder();
+    append(sb, duration.toDays(), "d");
+    append(sb, duration.toHoursPart(), "h");
+    append(sb, duration.toMinutesPart(), "m");
+    append(sb, duration.toSecondsPart(), "s");
+    append(sb, duration.toMillisPart(), "ms");
+    append(sb, duration.toNanosPart() % 1_000_000, "ns");
+    return sb.toString();
+  }
+
+  private static void append(StringBuilder sb, long amount, String unit) {
+    if (amount != 0) {
+      sb.append(amount).append(unit);
+    }
+  }
+
+  @Override
   public final boolean equals(Object o) {
     if (this == o) return true;
     if (!(o instanceof FixedDelay)) return false;

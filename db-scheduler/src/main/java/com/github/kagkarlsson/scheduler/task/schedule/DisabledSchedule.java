@@ -38,6 +38,11 @@ public class DisabledSchedule implements Schedule {
     return true;
   }
 
+  @Override
+  public String describe() {
+    return "disabled";
+  }
+
   private UnsupportedOperationException unsupportedException() {
     return new UnsupportedOperationException(
         "DisabledSchedule does not support any other operations than 'isDisabled()'. This appears to be a bug.");

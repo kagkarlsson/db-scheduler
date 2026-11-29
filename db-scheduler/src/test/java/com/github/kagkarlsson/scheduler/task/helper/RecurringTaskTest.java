@@ -1,5 +1,6 @@
 package com.github.kagkarlsson.scheduler.task.helper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.github.kagkarlsson.scheduler.TestTasks;
@@ -32,5 +33,13 @@ class RecurringTaskTest {
     TaskInstance<Void> taskInstance = recurringTask.instance("id1");
 
     assertEquals(Priority.LOW, taskInstance.getPriority());
+  }
+
+  @Test
+  public void should_expose_schedule() {
+    var schedule = Schedules.daily(LocalTime.of(8, 0));
+    var recurringTask = Tasks.recurring(RECURRING_A, schedule).execute(TestTasks.DO_NOTHING);
+
+    assertThat(recurringTask.getSchedule()).isSameAs(schedule);
   }
 }

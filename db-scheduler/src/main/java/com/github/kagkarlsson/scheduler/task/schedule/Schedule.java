@@ -32,4 +32,14 @@ public interface Schedule {
   default boolean isDisabled() {
     return false;
   }
+
+  /**
+   * A short, human-readable description of the schedule, for display, e.g. {@code "every 5m"},
+   * {@code "daily 08:00, 16:00"} or {@code "cron 0 0 8 * * MON-FRI"}. Built-in schedules leave out
+   * the zone and the cron style. Unlike {@link #toString()}, the format of the built-in schedules
+   * is kept stable. Defaults to {@link #toString()} for custom schedules.
+   */
+  default String describe() {
+    return toString();
+  }
 }
