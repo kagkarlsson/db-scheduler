@@ -19,6 +19,7 @@ import com.github.kagkarlsson.scheduler.task.helper.OneTimeTask;
 import com.github.kagkarlsson.scheduler.task.helper.Tasks;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -63,7 +64,11 @@ public class LongRunningExecutionsLoggingTest {
 
     handler.waitInExecuteUntil.countDown();
 
-    List<ILoggingEvent> logEvents = appender.list;
+    // the scheduler is still running and appending, so copy under the appender's lock
+    List<ILoggingEvent> logEvents;
+    synchronized (appender) {
+      logEvents = new ArrayList<>(appender.list);
+    }
 
     checkLogEvent(
         logEvents,

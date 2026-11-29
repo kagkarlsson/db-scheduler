@@ -195,6 +195,14 @@ public class CronSchedule implements Schedule, Serializable {
     return "CronSchedule pattern=" + pattern + ", cronStyle=" + cronStyle + ", zone=" + zoneId;
   }
 
+  @Override
+  public String describe() {
+    if (isDisabled()) {
+      return "disabled";
+    }
+    return "cron " + pattern;
+  }
+
   public String getPattern() {
     return pattern;
   }
