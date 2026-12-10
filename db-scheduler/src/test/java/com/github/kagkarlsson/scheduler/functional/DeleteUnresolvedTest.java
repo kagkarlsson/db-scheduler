@@ -25,7 +25,6 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Collections;
-import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -83,7 +82,8 @@ public class DeleteUnresolvedTest {
     var missing = Tasks.oneTime("missing").execute(TestTasks.DO_NOTHING);
     var alpha = Tasks.oneTime("alpha").execute(TestTasks.DO_NOTHING);
     var zeta = Tasks.oneTime("zeta").execute(TestTasks.DO_NOTHING);
-    var builder = TestHelper.createManualScheduler(postgres.getDataSource(), zeta, alpha).clock(clock);
+    var builder =
+        TestHelper.createManualScheduler(postgres.getDataSource(), zeta, alpha).clock(clock);
     builder.schedulerName(new SchedulerName.Fixed("diagnostic-worker"));
     var scheduler = builder.build();
 
@@ -106,8 +106,8 @@ public class DeleteUnresolvedTest {
       var message = warnings.get(0).getFormattedMessage();
       assertThat(message)
           .contains("task with name 'missing'", "diagnostic-worker", "known tasks: [alpha, zeta]");
-      var instanceId = message.substring(message.indexOf("instance-id: ") + 13, message.indexOf(", known tasks:"));
-      assertThat(UUID.fromString(instanceId)).isNotNull();
+      assertThat(message)
+          .containsPattern("instance-id: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12},");
       assertThat(DbUtils.countExecutions(postgres.getDataSource())).isZero();
     } finally {
       logger.detachAppender(appender);
