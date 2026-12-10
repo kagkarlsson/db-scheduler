@@ -71,6 +71,10 @@ public class TaskResolver {
     taskMap.put(task.getName(), task);
   }
 
+  List<String> getKnownTaskNames() {
+    return taskMap.keySet().stream().sorted().toList();
+  }
+
   public List<UnresolvedTask> getUnresolved() {
     return new ArrayList<>(unresolvedTasks.values());
   }
