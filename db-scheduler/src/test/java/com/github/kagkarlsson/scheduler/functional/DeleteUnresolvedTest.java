@@ -103,13 +103,13 @@ public class DeleteUnresolvedTest {
           appender.list.stream()
               .filter(event -> event.getLevel() == Level.WARN)
               .filter(
-                  event ->
-                      event.getFormattedMessage().startsWith("Failed to find implementation"))
+                  event -> event.getFormattedMessage().startsWith("Failed to find implementation"))
               .toList();
       assertThat(initialWarnings).hasSize(1);
       var initialMessage = initialWarnings.get(0).getFormattedMessage();
       assertThat(initialMessage)
-          .contains("known tasks: [alpha, zeta]", "task with name 'missing'", "Scheduler name: manual");
+          .contains(
+              "known tasks: [alpha, zeta]", "task with name 'missing'", "Scheduler name: manual");
       var instanceId =
           Pattern.compile("instance-id: ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}),")
               .matcher(initialMessage);
