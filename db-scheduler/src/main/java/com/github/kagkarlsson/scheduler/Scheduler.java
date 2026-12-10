@@ -36,7 +36,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
@@ -51,7 +50,6 @@ public class Scheduler implements SchedulerClient {
   public static final String THREAD_PREFIX = "db-scheduler";
   private static final Logger LOG = LoggerFactory.getLogger(Scheduler.class);
   private static final String STACK_TRACE_ELEMENT_INDENT = System.lineSeparator() + "\t\t";
-  private final UUID schedulerInstanceId = UUID.randomUUID();
   private final SchedulerName schedulerName;
   private final SchedulerClient delegate;
   final Clock clock;
@@ -182,7 +180,7 @@ public class Scheduler implements SchedulerClient {
       throw new IllegalStateException(
           "Scheduler has been stopped and cannot be started again. Create a new instance.");
     }
-    LOG.info("Starting scheduler (instance-id={}).", schedulerInstanceId);
+    LOG.info("Starting scheduler (instance-id={}).", taskResolver.getSchedulerInstanceId());
 
     executeOnStartup();
 
@@ -424,7 +422,7 @@ public class Scheduler implements SchedulerClient {
                   taskName,
                   deleteUnresolvedAfter,
                   schedulerName == null ? "<unknown>" : schedulerName.getName(),
-                  schedulerInstanceId,
+                  taskResolver.getSchedulerInstanceId(),
                   taskResolver.getKnownTaskNames());
               int removed = schedulerTaskRepository.removeExecutions(taskName);
               LOG.info("Removed {} executions", removed);

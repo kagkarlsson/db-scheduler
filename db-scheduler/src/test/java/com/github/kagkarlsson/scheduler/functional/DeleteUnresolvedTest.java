@@ -14,6 +14,7 @@ import com.github.kagkarlsson.scheduler.SchedulerName;
 import com.github.kagkarlsson.scheduler.TestTasks;
 import com.github.kagkarlsson.scheduler.event.SchedulerListener.SchedulerEventType;
 import com.github.kagkarlsson.scheduler.helper.TestableListener;
+import com.github.kagkarlsson.scheduler.jdbc.JdbcTaskRepository;
 import com.github.kagkarlsson.scheduler.task.helper.OneTimeTask;
 import com.github.kagkarlsson.scheduler.task.helper.Tasks;
 import com.github.kagkarlsson.scheduler.testhelper.ManualScheduler;
@@ -25,6 +26,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Collections;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -84,16 +86,36 @@ public class DeleteUnresolvedTest {
     var zeta = Tasks.oneTime("zeta").execute(TestTasks.DO_NOTHING);
     var builder =
         TestHelper.createManualScheduler(postgres.getDataSource(), zeta, alpha).clock(clock);
-    builder.schedulerName(new SchedulerName.Fixed("diagnostic-worker"));
+    builder.schedulerName(new SchedulerName.Fixed("manual"));
     var scheduler = builder.build();
 
     var logger = (Logger) LoggerFactory.getLogger(Scheduler.class);
+    var repositoryLogger = (Logger) LoggerFactory.getLogger(JdbcTaskRepository.class);
     var appender = new ListAppender<ILoggingEvent>();
     appender.start();
     logger.addAppender(appender);
+    repositoryLogger.addAppender(appender);
     try {
       scheduler.schedule(missing.instance("id1"), clock.now());
       scheduler.runAnyDueExecutions();
+
+      var initialWarnings =
+          appender.list.stream()
+              .filter(event -> event.getLevel() == Level.WARN)
+              .filter(
+                  event ->
+                      event.getFormattedMessage().startsWith("Failed to find implementation"))
+              .toList();
+      assertThat(initialWarnings).hasSize(1);
+      var initialMessage = initialWarnings.get(0).getFormattedMessage();
+      assertThat(initialMessage)
+          .contains("known tasks: [alpha, zeta]", "task with name 'missing'", "Scheduler name: manual");
+      var instanceId =
+          Pattern.compile("instance-id: ([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}),")
+              .matcher(initialMessage);
+      assertThat(instanceId.find()).isTrue();
+      assertThat(DbUtils.countExecutions(postgres.getDataSource())).isEqualTo(1);
+
       clock.set(clock.now().plus(Duration.ofDays(30)));
       scheduler.runDeadExecutionDetection();
 
@@ -105,11 +127,14 @@ public class DeleteUnresolvedTest {
       assertThat(warnings).hasSize(1);
       var message = warnings.get(0).getFormattedMessage();
       assertThat(message)
-          .contains("task with name 'missing'", "diagnostic-worker", "known tasks: [alpha, zeta]");
-      assertThat(message)
-          .containsPattern("instance-id: [0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12},");
+          .contains(
+              "task with name 'missing'",
+              "Scheduler name: manual",
+              "known tasks: [alpha, zeta]",
+              "instance-id: " + instanceId.group(1));
       assertThat(DbUtils.countExecutions(postgres.getDataSource())).isZero();
     } finally {
+      repositoryLogger.detachAppender(appender);
       logger.detachAppender(appender);
       appender.stop();
     }
