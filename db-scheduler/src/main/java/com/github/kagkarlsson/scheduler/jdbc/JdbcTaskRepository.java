@@ -937,8 +937,12 @@ public class JdbcTaskRepository implements TaskRepository {
             LOG.warn(
                 "Failed to find implementation for task with name '{}'. Execution will be excluded from due. "
                     + "The scheduler normally delete unresolved tasks after 14d. To handle manually, "
-                    + "either delete the execution from the database, or add an implementation for it. ",
-                taskName);
+                    + "either delete the execution from the database, or add an implementation for it. "
+                    + "Scheduler name: {}, instance-id: {}, known tasks: {}",
+                taskName,
+                schedulerSchedulerName.getName(),
+                taskResolver.getSchedulerInstanceId(),
+                taskResolver.getKnownTaskNames());
           }
           continue;
         }

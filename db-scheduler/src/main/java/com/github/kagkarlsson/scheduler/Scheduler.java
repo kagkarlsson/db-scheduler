@@ -50,6 +50,7 @@ public class Scheduler implements SchedulerClient {
   public static final String THREAD_PREFIX = "db-scheduler";
   private static final Logger LOG = LoggerFactory.getLogger(Scheduler.class);
   private static final String STACK_TRACE_ELEMENT_INDENT = System.lineSeparator() + "\t\t";
+  private final SchedulerName schedulerName;
   private final SchedulerClient delegate;
   final Clock clock;
   final TaskRepository schedulerTaskRepository;
@@ -97,6 +98,7 @@ public class Scheduler implements SchedulerClient {
       List<OnStartup> onStartup,
       ExecutorService dueExecutor,
       ScheduledExecutorService housekeeperExecutor) {
+    this.schedulerName = schedulerName;
     this.clock = clock;
     this.schedulerTaskRepository = schedulerTaskRepository;
     this.taskResolver = taskResolver;
@@ -178,7 +180,7 @@ public class Scheduler implements SchedulerClient {
       throw new IllegalStateException(
           "Scheduler has been stopped and cannot be started again. Create a new instance.");
     }
-    LOG.info("Starting scheduler.");
+    LOG.info("Starting scheduler (instance-id={}).", taskResolver.getSchedulerInstanceId());
 
     executeOnStartup();
 
@@ -416,9 +418,12 @@ public class Scheduler implements SchedulerClient {
         .forEach(
             taskName -> {
               LOG.warn(
-                  "Deleting all executions for task with name '{}'. They have been unresolved for more than {}",
+                  "Deleting all executions for task with name '{}'. They have been unresolved for more than {}. Scheduler name: {}, instance-id: {}, known tasks: {}",
                   taskName,
-                  deleteUnresolvedAfter);
+                  deleteUnresolvedAfter,
+                  schedulerName == null ? "<unknown>" : schedulerName.getName(),
+                  taskResolver.getSchedulerInstanceId(),
+                  taskResolver.getKnownTaskNames());
               int removed = schedulerTaskRepository.removeExecutions(taskName);
               LOG.info("Removed {} executions", removed);
               taskResolver.clearUnresolved(taskName);

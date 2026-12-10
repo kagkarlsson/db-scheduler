@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -36,6 +37,7 @@ public class TaskResolver {
   private final SchedulerListeners schedulerListeners;
   private final Clock clock;
   private final Map<String, Task> taskMap;
+  private final UUID schedulerInstanceId = UUID.randomUUID();
   private final Map<String, UnresolvedTask> unresolvedTasks = new ConcurrentHashMap<>();
 
   public TaskResolver(
@@ -69,6 +71,14 @@ public class TaskResolver {
 
   public void addTask(Task task) {
     taskMap.put(task.getName(), task);
+  }
+
+  public UUID getSchedulerInstanceId() {
+    return schedulerInstanceId;
+  }
+
+  public List<String> getKnownTaskNames() {
+    return taskMap.keySet().stream().sorted().toList();
   }
 
   public List<UnresolvedTask> getUnresolved() {
