@@ -13,6 +13,11 @@ Version-specific upgrade notes. For the full list of changes per release, see
 reference these classes directly you will have to update your imports.
 * The starter jars now declare an `Automatic-Module-Name`, so a `requires` clause has to be updated:
 `db.scheduler.spring.boot.starter` (Boot 3) and `com.github.kagkarlsson.scheduler.boot` (Boot 4).
+* The PostgreSQL example-schema (also used by the test-suite) now declares the primary-key columns
+`task_name` and `task_instance` as `varchar(100)` instead of `text`. The scheduler works with both,
+but logical-replication tooling (e.g. AWS DMS) rejects tables with LOB primary-key columns. If you
+created your table from the old example and want replication compatibility, migrate with
+`ALTER TABLE scheduled_tasks ALTER COLUMN task_name TYPE varchar(100), ALTER COLUMN task_instance TYPE varchar(100);`
 
 **Upgrading to 16.x**
 * Java 17+ is required now, since we migrated our codebase to Java 17
