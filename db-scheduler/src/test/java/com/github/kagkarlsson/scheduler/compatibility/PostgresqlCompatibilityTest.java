@@ -1,7 +1,10 @@
 package com.github.kagkarlsson.scheduler.compatibility;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.github.kagkarlsson.scheduler.EmbeddedPostgresqlExtension;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 public class PostgresqlCompatibilityTest extends CompatibilityTest {
@@ -38,5 +41,20 @@ public class PostgresqlCompatibilityTest extends CompatibilityTest {
   @Override
   protected String readDbSessionZone() {
     return querySingleString("SHOW timezone");
+  }
+
+  @Test
+  public void primary_key_columns_should_not_be_lob_typed() {
+    // Logical-replication tooling (e.g. AWS DMS) rejects tables with LOB (text) primary-key columns
+    String taskNameType =
+        querySingleString(
+            "select data_type from information_schema.columns"
+                + " where table_name = 'scheduled_tasks' and column_name = 'task_name'");
+    String taskInstanceType =
+        querySingleString(
+            "select data_type from information_schema.columns"
+                + " where table_name = 'scheduled_tasks' and column_name = 'task_instance'");
+    assertThat(taskNameType).isEqualTo("character varying");
+    assertThat(taskInstanceType).isEqualTo("character varying");
   }
 }
