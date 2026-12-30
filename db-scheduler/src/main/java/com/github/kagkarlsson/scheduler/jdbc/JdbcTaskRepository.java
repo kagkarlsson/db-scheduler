@@ -574,6 +574,21 @@ public class JdbcTaskRepository implements TaskRepository {
   }
 
   @Override
+  public boolean removeIfNotPicked(TaskInstanceId taskInstanceId) {
+    final int removed =
+        jdbcRunner.execute(
+            "delete from "
+                + tableName
+                + " where task_name = ? and task_instance = ? and picked = ?",
+            ps -> {
+              ps.setString(1, taskInstanceId.getTaskName());
+              ps.setString(2, taskInstanceId.getId());
+              ps.setBoolean(3, false);
+            });
+    return removed > 0;
+  }
+
+  @Override
   public void remove(Execution execution) {
 
     final int removed =
@@ -631,7 +646,21 @@ public class JdbcTaskRepository implements TaskRepository {
   @Override
   public boolean reschedule(Execution execution, RescheduleUpdate rescheduleUpdate) {
     ExecutionUpdate update = ExecutionUpdate.forExecution(execution);
+    configureRescheduleUpdate(update, rescheduleUpdate);
+    update.updateSingle(jdbcConfig);
+    return true;
+  }
 
+  @Override
+  public boolean rescheduleIfNotPicked(
+      TaskInstanceId taskInstanceId, RescheduleUpdate rescheduleUpdate) {
+    var update = ExecutionUpdate.forTaskInstance(taskInstanceId);
+    configureRescheduleUpdate(update, rescheduleUpdate);
+    return update.updateIfNotPicked(jdbcConfig);
+  }
+
+  private void configureRescheduleUpdate(
+      ExecutionUpdate update, RescheduleUpdate rescheduleUpdate) {
     update.picked(false);
     update.pickedBy(null);
     update.lastHeartbeat(null);
@@ -649,9 +678,6 @@ public class JdbcTaskRepository implements TaskRepository {
     if (rescheduleUpdate.data() != null) {
       update.taskData(serializer.serialize(rescheduleUpdate.data().value()));
     }
-
-    update.updateSingle(jdbcConfig);
-    return true;
   }
 
   @Override
@@ -888,6 +914,8 @@ public class JdbcTaskRepository implements TaskRepository {
 
     filter.getPickedValue().ifPresent(value -> q.andCondition(new PickedCondition(value)));
 
+    filter.getFailingValue().ifPresent(value -> q.andCondition(new FailingCondition(value)));
+
     filter.getAfterExecution().ifPresent(e -> q.andCondition(new ExecutionTimeAfterCondition(e)));
 
     filter.getBeforeExecution().ifPresent(e -> q.andCondition(new ExecutionTimeBeforeCondition(e)));
@@ -1096,6 +1124,28 @@ public class JdbcTaskRepository implements TaskRepository {
     @Override
     public int setParameters(PreparedStatement p, int index) throws SQLException {
       p.setBoolean(index++, value);
+      return index;
+    }
+  }
+
+  // Must match failing_count/scheduled_count in getScheduledExecutionsSummaryByTask()
+  private static class FailingCondition implements AndCondition {
+
+    private final boolean value;
+
+    public FailingCondition(boolean value) {
+      this.value = value;
+    }
+
+    @Override
+    public String getQueryPart() {
+      return value
+          ? "coalesce(consecutive_failures, 0) > 0"
+          : "coalesce(consecutive_failures, 0) = 0";
+    }
+
+    @Override
+    public int setParameters(PreparedStatement p, int index) {
       return index;
     }
   }

@@ -614,6 +614,30 @@ public class JdbcTaskRepositoryTest {
   }
 
   @Test
+  public void get_scheduled_by_task_name_and_failing() {
+    Instant now = TimeHelper.truncatedInstantNow();
+    scheduleWithFailures(oneTimeTask.instance("failing"), now, 2);
+    scheduleWithFailures(oneTimeTask.instance("ok"), now.plusSeconds(1), 0);
+    scheduleWithFailures(alternativeOneTimeTask.instance("other-failing"), now, 3);
+
+    assertEquals(List.of("failing"), ids(all().withFailing(true), oneTimeTask.getName()));
+    assertEquals(List.of("ok"), ids(all().withFailing(false), oneTimeTask.getName()));
+    assertEquals(
+        List.of("other-failing"), ids(all().withFailing(true), alternativeOneTimeTask.getName()));
+  }
+
+  private void scheduleWithFailures(
+      TaskInstance<Void> instance, Instant executionTime, int consecutiveFailures) {
+    taskRepository.createIfNotExists(new SchedulableTaskInstance<>(instance, executionTime));
+    var execution = taskRepository.getExecution(instance).orElseThrow();
+    taskRepository.reschedule(execution, executionTime, null, null, consecutiveFailures);
+  }
+
+  private List<String> ids(ScheduledExecutionsFilter filter, String taskName) {
+    return getScheduledExecutions(filter, taskName).stream().map(Execution::getId).toList();
+  }
+
+  @Test
   public void get_dead_executions_should_not_include_previously_unresolved() {
     Instant now = TimeHelper.truncatedInstantNow();
 
@@ -843,6 +867,29 @@ public class JdbcTaskRepositoryTest {
     assertEquals(threads, seenData.size());
     assertEquals(1, deserializations.get());
     seenData.forEach(data -> assertSame(seenData.get(0), data));
+  }
+
+  @Test
+  public void remove_if_not_picked_should_remove_regardless_of_version() {
+    Instant now = TimeHelper.truncatedInstantNow();
+    TaskInstance<Void> instance = oneTimeTask.instance("id1");
+    taskRepository.createIfNotExists(new SchedulableTaskInstance<>(instance, now));
+    taskRepository.reschedule(
+        taskRepository.getExecution(instance).get(), now.plusSeconds(1), null, null, 0);
+
+    assertTrue(taskRepository.removeIfNotPicked(instance));
+    assertTrue(taskRepository.getExecution(instance).isEmpty());
+  }
+
+  @Test
+  public void remove_if_not_picked_should_keep_picked_execution() {
+    Instant now = TimeHelper.truncatedInstantNow();
+    TaskInstance<Void> instance = oneTimeTask.instance("id1");
+    taskRepository.createIfNotExists(new SchedulableTaskInstance<>(instance, now));
+    taskRepository.pick(taskRepository.getExecution(instance).get(), now);
+
+    assertFalse(taskRepository.removeIfNotPicked(instance));
+    assertTrue(taskRepository.getExecution(instance).isPresent());
   }
 
   private List<Execution> getScheduledExecutions(

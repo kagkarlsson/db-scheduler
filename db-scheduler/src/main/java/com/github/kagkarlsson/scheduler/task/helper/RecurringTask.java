@@ -119,6 +119,10 @@ public abstract class RecurringTask<T> extends AbstractTask<T> implements OnStar
   public abstract void executeRecurringly(
       TaskInstance<T> taskInstance, ExecutionContext executionContext);
 
+  public Schedule getSchedule() {
+    return schedule;
+  }
+
   public TaskInstanceId getDefaultTaskInstance() {
     return TaskInstanceId.of(name, INSTANCE);
   }

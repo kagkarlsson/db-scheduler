@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -48,6 +49,7 @@ public class Scheduler implements SchedulerClient {
   public static final double TRIGGER_NEXT_BATCH_WHEN_AVAILABLE_THREADS_RATIO = 0.5;
   public static final String THREAD_PREFIX = "db-scheduler";
   private static final Logger LOG = LoggerFactory.getLogger(Scheduler.class);
+  private static final String STACK_TRACE_ELEMENT_INDENT = System.lineSeparator() + "\t\t";
   private final SchedulerClient delegate;
   final Clock clock;
   final TaskRepository schedulerTaskRepository;
@@ -69,6 +71,8 @@ public class Scheduler implements SchedulerClient {
   private final Waiter heartbeatWaiter;
   final SettableSchedulerState schedulerState = new SettableSchedulerState();
   final ConfigurableLogger failureLogger;
+  final boolean logLongRunningExecutions;
+  final Duration longRunningExecutionsLoggingThreshold;
 
   protected Scheduler(
       Clock clock,
@@ -88,6 +92,8 @@ public class Scheduler implements SchedulerClient {
       Duration shutdownMaxWait,
       LogLevel logLevel,
       boolean logStackTrace,
+      boolean logLongRunningExecutions,
+      Duration longRunningExecutionsLoggingThreshold,
       List<OnStartup> onStartup,
       ExecutorService dueExecutor,
       ScheduledExecutorService housekeeperExecutor) {
@@ -112,6 +118,8 @@ public class Scheduler implements SchedulerClient {
     this.housekeeperExecutor = housekeeperExecutor;
     delegate = new StandardSchedulerClient(clientTaskRepository, this.schedulerListeners, clock);
     this.failureLogger = ConfigurableLogger.create(LOG, logLevel, logStackTrace);
+    this.logLongRunningExecutions = logLongRunningExecutions;
+    this.longRunningExecutionsLoggingThreshold = longRunningExecutionsLoggingThreshold;
 
     if (pollingStrategyConfig.type == PollingStrategyConfig.Type.LOCK_AND_FETCH) {
       schedulerTaskRepository.verifySupportsLockAndFetch();
@@ -157,7 +165,19 @@ public class Scheduler implements SchedulerClient {
     schedulerListeners.add(listener);
   }
 
+  /**
+   * Starts the scheduler.
+   *
+   * <p>A stopped scheduler cannot be restarted. Create a new instance, or use {@link #pause()} and
+   * {@link #resume()} to suspend execution temporarily.
+   *
+   * @throws IllegalStateException if {@link #stop()} has already been called
+   */
   public void start() {
+    if (schedulerState.isShuttingDown()) {
+      throw new IllegalStateException(
+          "Scheduler has been stopped and cannot be started again. Create a new instance.");
+    }
     LOG.info("Starting scheduler.");
 
     executeOnStartup();
@@ -176,6 +196,17 @@ public class Scheduler implements SchedulerClient {
         0,
         heartbeatWaiter.getWaitDuration().toMillis(),
         MILLISECONDS);
+
+    if (logLongRunningExecutions) {
+      long longRunningExecutionsThresholdMillis = longRunningExecutionsLoggingThreshold.toMillis();
+      housekeeperExecutor.scheduleWithFixedDelay(
+          new RunAndLogErrors(this::logLongRunningExecutions, schedulerListeners),
+          longRunningExecutionsThresholdMillis,
+          Math.min(
+              2 * detectDeadWaiter.getWaitDuration().toMillis(),
+              longRunningExecutionsThresholdMillis),
+          MILLISECONDS);
+    }
 
     schedulerState.setStarted();
   }
@@ -303,6 +334,17 @@ public class Scheduler implements SchedulerClient {
   public <T> boolean reschedule(
       TaskInstanceId taskInstanceId, Instant newExecutionTime, T newData) {
     return this.delegate.reschedule(taskInstanceId, newExecutionTime, newData);
+  }
+
+  @Override
+  public boolean tryReschedule(TaskInstanceId taskInstanceId, Instant newExecutionTime) {
+    return this.delegate.tryReschedule(taskInstanceId, newExecutionTime);
+  }
+
+  @Override
+  public <T> boolean tryReschedule(
+      TaskInstanceId taskInstanceId, Instant newExecutionTime, T newData) {
+    return this.delegate.tryReschedule(taskInstanceId, newExecutionTime, newData);
   }
 
   @Override
@@ -444,6 +486,35 @@ public class Scheduler implements SchedulerClient {
     Instant now = clock.now();
     currentlyProcessing.forEach(execution -> updateHeartbeatForExecution(now, execution));
     schedulerListeners.onSchedulerEvent(SchedulerEventType.RAN_UPDATE_HEARTBEATS);
+  }
+
+  void logLongRunningExecutions() {
+    final List<CurrentlyExecuting> longRunningExecutions =
+        executor.getCurrentlyExecuting().stream()
+            .filter(
+                executing ->
+                    executing.getDuration().compareTo(longRunningExecutionsLoggingThreshold) > 0)
+            .toList();
+    if (longRunningExecutions.isEmpty()) {
+      LOG.trace("No long-running executions to log.");
+      return;
+    }
+
+    longRunningExecutions.stream()
+        .filter(CurrentlyExecuting::markLongRunningWarningLogged)
+        .forEach(
+            execution -> {
+              LOG.warn(
+                  "Execution with {} is long-running (execution time: {}). If this message is a false positive and the task is genuinely long-running, try increasing longRunningExecutionsLoggingThreshold or disabling logLongRunningExecutions. Current thread stacktrace: {}",
+                  execution.getExecution().taskInstance,
+                  execution.getDuration(),
+                  Arrays.stream(execution.getCurrentThread().getStackTrace())
+                      .map(StackTraceElement::toString)
+                      .collect(
+                          Collectors.joining(
+                              STACK_TRACE_ELEMENT_INDENT, STACK_TRACE_ELEMENT_INDENT, "")));
+            });
+    schedulerListeners.onSchedulerEvent(SchedulerEventType.RAN_LOG_LONG_RUNNING_EXECUTIONS);
   }
 
   protected void updateHeartbeatForExecution(Instant now, CurrentlyExecuting currentlyExecuting) {
