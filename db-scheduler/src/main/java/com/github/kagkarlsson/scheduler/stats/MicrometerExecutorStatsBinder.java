@@ -21,7 +21,6 @@ import java.util.concurrent.ExecutorService;
 public class MicrometerExecutorStatsBinder implements ExecutorStatsBinder {
 
   public static final String CANDIDATE_EXECUTOR_NAME = "dbSchedulerExecutor";
-  public static final String CANDIDATE_DUE_EXECUTOR_NAME = "dbSchedulerCandidateDueExecutor";
   public static final String HOUSEKEEPER_EXECUTOR_NAME = "dbSchedulerHousekeeperExecutor";
 
   private final MeterRegistry meterRegistry;

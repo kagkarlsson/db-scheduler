@@ -15,7 +15,6 @@ package com.github.kagkarlsson.scheduler;
 
 import static com.github.kagkarlsson.scheduler.ExecutorUtils.defaultThreadFactoryWithPrefix;
 import static com.github.kagkarlsson.scheduler.Scheduler.THREAD_PREFIX;
-import static com.github.kagkarlsson.scheduler.stats.MicrometerExecutorStatsBinder.CANDIDATE_DUE_EXECUTOR_NAME;
 import static com.github.kagkarlsson.scheduler.stats.MicrometerExecutorStatsBinder.CANDIDATE_EXECUTOR_NAME;
 import static com.github.kagkarlsson.scheduler.stats.MicrometerExecutorStatsBinder.HOUSEKEEPER_EXECUTOR_NAME;
 import static java.util.Optional.ofNullable;
@@ -341,7 +340,6 @@ public class SchedulerBuilder {
 
     if (executorStatsBinder != null) {
       executorStatsBinder.bindToRegistry(candidateExecutorService, CANDIDATE_EXECUTOR_NAME);
-      executorStatsBinder.bindToRegistry(candidateDueExecutor, CANDIDATE_DUE_EXECUTOR_NAME);
       executorStatsBinder.bindToRegistry(candidateHousekeeperExecutor, HOUSEKEEPER_EXECUTOR_NAME);
     }
 
