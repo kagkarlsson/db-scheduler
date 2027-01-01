@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.github.kagkarlsson.scheduler.exceptions.DataClassMismatchException;
 import com.github.kagkarlsson.scheduler.task.Execution;
+import com.github.kagkarlsson.scheduler.task.TaskInstance;
 import com.github.kagkarlsson.scheduler.task.helper.OneTimeTask;
 import java.time.Instant;
 import org.hamcrest.CoreMatchers;
@@ -63,5 +64,47 @@ public class ScheduledExecutionTest {
 
     assertThat(
         dataClassMismatchException.getMessage(), CoreMatchers.containsString("Task data mismatch"));
+  }
+
+  @Test
+  public void test_constructor_taking_data_directly() {
+    Instant now = Instant.now();
+
+    ScheduledExecution<Integer> scheduledExecution =
+        new ScheduledExecution<>(Integer.class, "task", "id1", 1, now);
+    assertEquals(Integer.valueOf(1), scheduledExecution.getData());
+    assertEquals("task", scheduledExecution.getTaskInstance().getTaskName());
+    assertEquals("id1", scheduledExecution.getTaskInstance().getId());
+    assertEquals(now, scheduledExecution.getExecutionTime());
+    assertEquals(null, scheduledExecution.getLastSuccess());
+    assertEquals(null, scheduledExecution.getLastFailure());
+    assertEquals(0, scheduledExecution.getConsecutiveFailures());
+    assertEquals(false, scheduledExecution.isPicked());
+    assertEquals(null, scheduledExecution.getPickedBy());
+  }
+
+  @Test
+  public void test_constructor_copies_values_from_execution() {
+    Instant now = Instant.now();
+    Execution execution =
+        new Execution(
+            now,
+            new TaskInstance<>("task", "id1", 1),
+            true,
+            "worker-1",
+            now.minusSeconds(60),
+            now.minusSeconds(30),
+            3,
+            null,
+            1L);
+
+    ScheduledExecution<Integer> scheduledExecution =
+        new ScheduledExecution<>(Integer.class, execution);
+    assertEquals(now, scheduledExecution.getExecutionTime());
+    assertEquals(true, scheduledExecution.isPicked());
+    assertEquals("worker-1", scheduledExecution.getPickedBy());
+    assertEquals(now.minusSeconds(60), scheduledExecution.getLastSuccess());
+    assertEquals(now.minusSeconds(30), scheduledExecution.getLastFailure());
+    assertEquals(3, scheduledExecution.getConsecutiveFailures());
   }
 }
