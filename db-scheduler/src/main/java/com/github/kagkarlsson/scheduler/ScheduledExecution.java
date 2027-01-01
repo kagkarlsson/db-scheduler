@@ -16,30 +16,59 @@ package com.github.kagkarlsson.scheduler;
 import com.github.kagkarlsson.scheduler.exceptions.DataClassMismatchException;
 import com.github.kagkarlsson.scheduler.exceptions.MissingRawDataException;
 import com.github.kagkarlsson.scheduler.task.Execution;
+import com.github.kagkarlsson.scheduler.task.TaskInstance;
 import com.github.kagkarlsson.scheduler.task.TaskInstanceId;
 import java.time.Instant;
 import java.util.Objects;
 
 public class ScheduledExecution<DATA_TYPE> {
   private final Class<DATA_TYPE> dataClass;
-  private final Execution execution;
+  private final TaskInstance<?> taskInstance;
+  private final Instant executionTime;
+  private final boolean picked;
+  private final String pickedBy;
+  private final int consecutiveFailures;
+  private final Instant lastFailure;
+  private final Instant lastSuccess;
 
   public ScheduledExecution(Class<DATA_TYPE> dataClass, Execution execution) {
     this.dataClass = dataClass;
-    this.execution = execution;
+    this.taskInstance = execution.taskInstance;
+    this.executionTime = execution.getExecutionTime();
+    this.picked = execution.picked;
+    this.pickedBy = execution.pickedBy;
+    this.consecutiveFailures = execution.consecutiveFailures;
+    this.lastFailure = execution.lastFailure;
+    this.lastSuccess = execution.lastSuccess;
+  }
+
+  public ScheduledExecution(
+      Class<DATA_TYPE> dataClass,
+      String taskName,
+      String instanceId,
+      DATA_TYPE data,
+      Instant executionTime) {
+    this.dataClass = dataClass;
+    this.taskInstance = new TaskInstance<>(taskName, instanceId, data);
+    this.executionTime = executionTime;
+    this.picked = false;
+    this.pickedBy = null;
+    this.consecutiveFailures = 0;
+    this.lastFailure = null;
+    this.lastSuccess = null;
   }
 
   public TaskInstanceId getTaskInstance() {
-    return execution.taskInstance;
+    return taskInstance;
   }
 
   public Instant getExecutionTime() {
-    return execution.getExecutionTime();
+    return executionTime;
   }
 
   @SuppressWarnings("unchecked")
   public DATA_TYPE getData() {
-    Object data = this.execution.taskInstance.getData();
+    Object data = taskInstance.getData();
     if (data == null) {
       return null;
     } else if (dataClass.isInstance(data)) {
@@ -49,7 +78,7 @@ public class ScheduledExecution<DATA_TYPE> {
   }
 
   public boolean hasRawData() {
-    Object data = this.execution.taskInstance.getData();
+    Object data = taskInstance.getData();
     return data == null || data.getClass().equals(byte[].class);
   }
 
@@ -58,27 +87,27 @@ public class ScheduledExecution<DATA_TYPE> {
       throw new MissingRawDataException(dataClass);
     }
 
-    return (byte[]) this.execution.taskInstance.getData();
+    return (byte[]) taskInstance.getData();
   }
 
   public Instant getLastSuccess() {
-    return execution.lastSuccess;
+    return lastSuccess;
   }
 
   public Instant getLastFailure() {
-    return execution.lastFailure;
+    return lastFailure;
   }
 
   public int getConsecutiveFailures() {
-    return execution.consecutiveFailures;
+    return consecutiveFailures;
   }
 
   public boolean isPicked() {
-    return execution.picked;
+    return picked;
   }
 
   public String getPickedBy() {
-    return execution.pickedBy;
+    return pickedBy;
   }
 
   @Override
@@ -86,16 +115,26 @@ public class ScheduledExecution<DATA_TYPE> {
     if (this == o) return true;
     if (o == null || getClass() != o.getClass()) return false;
     ScheduledExecution<?> that = (ScheduledExecution<?>) o;
-    return Objects.equals(execution, that.execution);
+    return Objects.equals(executionTime, that.executionTime)
+        && Objects.equals(taskInstance, that.taskInstance);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(execution);
+    return Objects.hash(executionTime, taskInstance);
   }
 
   @Override
   public String toString() {
-    return "ScheduledExecution{" + "execution=" + execution + '}';
+    return "ScheduledExecution{"
+        + "taskInstance="
+        + taskInstance
+        + ", executionTime="
+        + executionTime
+        + ", picked="
+        + picked
+        + ", pickedBy="
+        + pickedBy
+        + '}';
   }
 }
